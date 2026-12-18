@@ -87,10 +87,11 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
   // Some triggers (a window-level navigation pattern, for instance) have no
   // click position at all — fall back to a fixed, sensible spot.
   const hasPosition = typeof trigger.x === 'number' && typeof trigger.y === 'number'
-  const left = hasPosition
-    ? Math.min(Math.max(trigger.x - 140, 12), window.innerWidth - 292)
-    : window.innerWidth / 2 - 140
-  const top = hasPosition ? Math.min(trigger.y + 18, window.innerHeight - 180) : 24
+  const left = Math.max(
+    12,
+    hasPosition ? Math.min(trigger.x - 140, window.innerWidth - 292) : window.innerWidth / 2 - 140
+  )
+  const top = Math.max(12, hasPosition ? Math.min(trigger.y + 18, window.innerHeight - 180) : 24)
 
   return (
     <div className={c.root} style={{ left, top }} ref={boxRef} data-uxa-ui="true" role="dialog" aria-label={trigger.prompt}>

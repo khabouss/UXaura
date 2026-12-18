@@ -213,3 +213,22 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* Keyboard focus stays visible on every control, without changing how
+   mouse clicks look. */
+.uxa-corner button:focus-visible,
+.uxa-trigger button:focus-visible {
+  outline: 2px solid #3559c7;
+  outline-offset: 2px;
+}
+
+.uxa-trigger {
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uxa-trigger {
+    animation: none;
+  }
+}

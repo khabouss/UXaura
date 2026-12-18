@@ -14,14 +14,14 @@ export function Toast({ rule, onUndo, onDismiss, classNames = {} }) {
   const c = { ...defaultClassNames, ...classNames }
 
   return (
-    <div className={c.root}>
+    <div className={c.root} role="status">
       <span className={c.message}>
         You {pastTenseVerb(rule.action)} the {rule.targetName || 'thing'}.
       </span>
-      <button className={c.undoButton} onClick={onUndo}>
+      <button type="button" className={c.undoButton} onClick={onUndo}>
         Undo
       </button>
-      <button className={c.closeButton} onClick={onDismiss} aria-label="Dismiss">
+      <button type="button" className={c.closeButton} onClick={onDismiss} aria-label="Dismiss">
         ×
       </button>
     </div>

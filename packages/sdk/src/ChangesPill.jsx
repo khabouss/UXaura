@@ -26,14 +26,14 @@ export function ChangesPill({ rules, onRemove, classNames = {} }) {
               <span>
                 {r.targetName || r.target} — {verbLabel(r.action).toLowerCase()}
               </span>
-              <button className={c.removeButton} onClick={() => onRemove(r.id)}>
+              <button type="button" className={c.removeButton} onClick={() => onRemove(r.id)}>
                 remove
               </button>
             </div>
           ))}
         </div>
       )}
-      <button className={c.pill} onClick={() => setExpanded((v) => !v)}>
+      <button type="button" className={c.pill} onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
         {count} change{count > 1 ? 's' : ''} on this page
       </button>
     </div>

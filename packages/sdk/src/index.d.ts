@@ -34,7 +34,8 @@ export interface UXauraContextValue {
 
 export interface UXauraProviderProps {
   projectKey: string
-  userId: string
+  /** Nothing is fetched or sent until this is set (e.g. while auth loads). */
+  userId: string | number | null | undefined
   route: string
   apiBaseUrl?: string
   children?: ReactNode

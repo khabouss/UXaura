@@ -46,6 +46,11 @@ or a `data-uxa-id` if you want a dedicated hook; whichever you already have.
 `UXauraWatcher` is invisible until a trigger fires, a change was just made,
 or there's something active on the page to review.
 
+`userId` should be the id your app already uses for this person. Until it's
+set (say, while your auth is still loading) nothing is fetched or sent, so
+anonymous visitors never end up sharing one set of rules. Rules re-sync
+whenever the tab comes back into view.
+
 `UXauraProvider` and `UXauraWatcher` are the client half of a larger system —
 they expect a multi-tenant server implementing `/api/map`, `/api/rules`,
 `/api/chat`, and the `/api/admin/*` dashboard endpoints, authenticated via

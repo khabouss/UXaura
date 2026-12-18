@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { UXauraProvider, UXauraWatcher, rageClickTrigger } from '../src/index.jsx'
+import { UXauraProvider, UXauraWatcher, rageClickTrigger, useUXaura } from '../src/index.jsx'
 
 let rules
 beforeEach(() => {
@@ -74,5 +74,29 @@ describe('UXauraWatcher', () => {
     await act(async () => { click(); bump() })
     await act(async () => { click() })
     expect(document.querySelector('.uxa-trigger')).not.toBeNull()
+  })
+})
+
+describe('userId', () => {
+  it('does not fetch or send anything until there is a userId', async () => {
+    let ctx
+    function Grab() {
+      ctx = useUXaura()
+      return null
+    }
+    render(<UXauraProvider projectKey="k" userId={undefined} route="/"><Grab /></UXauraProvider>)
+    await flush()
+    expect(globalThis.fetch.mock.calls.some(([url]) => String(url).includes('/api/rules'))).toBe(false)
+    await expect(ctx.sendMessage('hi')).rejects.toThrow(/userId/)
+  })
+
+  it('refetches rules when the tab becomes visible again', async () => {
+    render(<UXauraProvider projectKey="k" userId="u" route="/"><div /></UXauraProvider>)
+    await flush()
+    const count = () => globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('/api/rules')).length
+    const before = count()
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    await flush()
+    expect(count()).toBe(before + 1)
   })
 })
