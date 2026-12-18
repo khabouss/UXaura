@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url)
 const local = (name) => path.dirname(require.resolve(`${name}/package.json`))
 
 export default defineConfig({
-  esbuild: { jsx: 'automatic' },
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     alias: [
       { find: /^react(\/.*)?$/, replacement: `${local('react')}$1` },
