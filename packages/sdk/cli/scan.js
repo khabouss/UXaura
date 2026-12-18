@@ -13,9 +13,6 @@
 
 import { readFileSync } from 'node:fs'
 import { parse } from '@babel/parser'
-import _traverse from '@babel/traverse'
-
-const traverse = _traverse.default ?? _traverse
 
 function humanize(key) {
   return key
@@ -45,6 +42,21 @@ function parserPluginsFor(filePath) {
   return ['jsx']
 }
 
+// Every AST node, in source order. All we ever look for is one node type,
+// so this stands in for @babel/traverse (and its dependency tree).
+function walk(node, visit) {
+  if (Array.isArray(node)) {
+    for (const child of node) walk(child, visit)
+    return
+  }
+  if (!node || typeof node.type !== 'string') return
+  visit(node)
+  for (const key in node) {
+    const value = node[key]
+    if (value && typeof value === 'object') walk(value, visit)
+  }
+}
+
 export function scanFile(filePath, route) {
   const anchors = []
   const warnings = []
@@ -65,20 +77,19 @@ export function scanFile(filePath, route) {
     return { anchors, warnings }
   }
 
-  traverse(ast, {
-    JSXOpeningElement(path) {
-      const attributes = path.node.attributes
-      const anchorKey =
-        getAttrValue(attributes, 'data-uxa-id') ||
-        getAttrValue(attributes, 'id') ||
-        getAttrValue(attributes, 'data-testid')
-      if (!anchorKey) return
+  walk(ast.program, (node) => {
+    if (node.type !== 'JSXOpeningElement') return
+    const attributes = node.attributes
+    const anchorKey =
+      getAttrValue(attributes, 'data-uxa-id') ||
+      getAttrValue(attributes, 'id') ||
+      getAttrValue(attributes, 'data-testid')
+    if (!anchorKey) return
 
-      const name = getAttrValue(attributes, 'data-uxa-name') || getAttrValue(attributes, 'aria-label') || humanize(anchorKey)
-      const description = getAttrValue(attributes, 'data-uxa-description') || getAttrValue(attributes, 'title') || ''
+    const name = getAttrValue(attributes, 'data-uxa-name') || getAttrValue(attributes, 'aria-label') || humanize(anchorKey)
+    const description = getAttrValue(attributes, 'data-uxa-description') || getAttrValue(attributes, 'title') || ''
 
-      anchors.push({ route, anchorKey, name, description, file: filePath })
-    },
+    anchors.push({ route, anchorKey, name, description, file: filePath })
   })
 
   return { anchors, warnings }

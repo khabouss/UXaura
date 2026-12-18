@@ -3,7 +3,7 @@ import { it, expect } from 'vitest'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { scanFile } from '../bin/scan.js'
+import { scanFile } from '../cli/scan.js'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'uxa-scan-'))
 function file(name, code) {

@@ -13,7 +13,7 @@ layout actually changes.
   dashboard requests. Conversation memory stays in-memory (deliberately —
   it's short-lived by design). Plans rules with OpenAI function calling if
   `OPENAI_API_KEY` is set; otherwise falls back to a small keyword matcher.
-- `packages/sdk/bin` — the scanner, shipped inside `uxaura` as the
+- `packages/sdk/cli` — the scanner, shipped inside `uxaura` as the
   `uxaura scan` CLI. Reads a real app's own source (JSX or TSX) for elements
   that already have an `id`, `data-testid`, or `data-uxa-id` and uploads
   them as the project's Map. Never deletes an anchor and never touches an
