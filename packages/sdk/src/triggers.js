@@ -76,16 +76,19 @@ export function deadClickTrigger({
       const initialActive = document.activeElement
       let mutated = false
 
-      const observer = new MutationObserver((records) => {
+      const note = (records) => {
         const relevant = records.some((rec) => {
           const node = rec.target.nodeType === 1 ? rec.target : rec.target.parentElement
           return node && !isOwnUI(node)
         })
         if (relevant) mutated = true
-      })
+      }
+      const observer = new MutationObserver(note)
       observer.observe(document.body, { childList: true, subtree: true, attributes: true })
 
       window.setTimeout(() => {
+        // Changes not yet delivered to the callback still count.
+        note(observer.takeRecords())
         observer.disconnect()
         inFlight = false
         const navigated = location.pathname !== initialPath
@@ -279,31 +282,29 @@ export function uTurnTrigger({
     return location.pathname + location.hash
   }
 
-  // Seeded now, at creation — not lazily on the first event. By the time a
-  // navigation event fires, history/location has already changed, so
-  // capturing "where we started" has to happen before that. (Skipped during
-  // server rendering, where there's no location — the client render that
-  // follows creates its own instance anyway.)
-  let history = typeof location === 'undefined' ? [] : [{ t: Date.now(), path: currentPath() }]
+  // A → B → A with under `withinMs` spent on B. How long they were on A
+  // first doesn't matter. Read at creation, not on the first event: by
+  // then location has already changed. (Skipped during server rendering,
+  // where there's no location — the client creates its own instance.)
+  let previous = null
+  let current = typeof location === 'undefined' ? '' : currentPath()
+  let arrivedAt = Date.now()
   let lastFireAt = 0
 
   return {
     id,
     events: ['popstate', 'hashchange', 'uxaura:navigation'],
     handleEvent(_e, { fire, now }) {
-      const t = now()
       const path = currentPath()
-      history = history.filter((h) => t - h.t < withinMs)
-      if (history[history.length - 1]?.path !== path) {
-        history.push({ t, path })
+      if (path === current) return
+      const t = now()
+      if (path === previous && t - arrivedAt < withinMs && t - lastFireAt > cooldownMs) {
+        lastFireAt = t
+        fire({ prompt })
       }
-      if (history.length >= 3 && t - lastFireAt > cooldownMs) {
-        const [a, b, c] = history.slice(-3)
-        if (a.path === c.path && a.path !== b.path) {
-          lastFireAt = t
-          fire({ prompt })
-        }
-      }
+      previous = current
+      current = path
+      arrivedAt = t
     },
   }
 }

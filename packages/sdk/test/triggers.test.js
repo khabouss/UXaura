@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createWatcher } from '../src/createWatcher.js'
-import { deadClickTrigger, formAbandonTrigger, errorClickTrigger } from '../src/triggers.js'
+import { deadClickTrigger, formAbandonTrigger, errorClickTrigger, uTurnTrigger } from '../src/triggers.js'
 
 afterEach(() => vi.useRealTimers())
 
@@ -75,5 +75,26 @@ describe('errorClickTrigger', () => {
     vi.advanceTimersByTime(500)
     stop()
     expect(onTrigger).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('uTurnTrigger', () => {
+  it('fires however long they were on the first page, but not after a long stay on the second', () => {
+    let t = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => t)
+    history.replaceState(null, '', '/a')
+    const { onTrigger, stop } = watch(uTurnTrigger({ cooldownMs: 0 }))
+    t = 60000
+    history.pushState(null, '', '/b')
+    t = 62000
+    history.pushState(null, '', '/a')
+    expect(onTrigger).toHaveBeenCalledTimes(1)
+    t = 63000
+    history.pushState(null, '', '/c')
+    t = 90000
+    history.pushState(null, '', '/a')
+    stop()
+    expect(onTrigger).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
   })
 })
