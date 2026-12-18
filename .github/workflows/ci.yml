@@ -1,11 +1,11 @@
-name: SDK
+name: CI
 
 on:
   push:
     branches: [main]
-    paths: ['packages/sdk/**', 'package-lock.json', '.github/workflows/sdk.yml']
+    paths: ['packages/sdk/**', 'packages/server/**', 'package-lock.json', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['packages/sdk/**', 'package-lock.json', '.github/workflows/sdk.yml']
+    paths: ['packages/sdk/**', 'packages/server/**', 'package-lock.json', '.github/workflows/ci.yml']
 
 jobs:
   test:
@@ -22,3 +22,14 @@ jobs:
       - run: npm ci
       - run: npm test -w uxaura
       - run: npm run build -w uxaura
+
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -w @uxaura/server
