@@ -20,11 +20,17 @@ function toDTO(row) {
   }
 }
 
+// A lock wins over rules made before it: if someone hid the price and the
+// owner later locks it, the price comes back for them too, without waiting
+// for that person to ask again.
 export async function getRules(projectId, endUserId) {
-  const { rows } = await query('select * from rules where project_id = $1 and end_user_id = $2 order by created_at', [
-    projectId,
-    endUserId,
-  ])
+  const { rows } = await query(
+    `select r.* from rules r
+     left join anchors a on a.project_id = r.project_id and a.route = r.route and a.anchor_key = r.target
+     where r.project_id = $1 and r.end_user_id = $2 and not coalesce(a.locked, false)
+     order by r.created_at`,
+    [projectId, endUserId]
+  )
   return rows.map(toDTO)
 }
 
