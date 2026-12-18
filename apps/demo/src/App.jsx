@@ -46,7 +46,7 @@ export default function App() {
 
   return (
     <UXauraProvider
-      apiBaseUrl="https://server-production-273d.up.railway.app"
+      apiBaseUrl={import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000'}
       projectKey="94a7ddc344e631ebaeaacf6a1be20bd1c497200d912c5555"
       userId={userId}
       route={route}
