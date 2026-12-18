@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { UXauraProvider, UXauraWatcher, rageClickTrigger, useUXaura } from '../src/index.jsx'
+import { UXauraProvider, UXauraWatcher, rageClickTrigger, useUXaura, resetPacing } from '../src/index.jsx'
 
 let rules
 beforeEach(() => {
+  resetPacing()
   rules = []
   globalThis.fetch = vi.fn(async (url) => ({
     ok: true,
@@ -98,5 +99,42 @@ describe('userId', () => {
     await act(async () => document.dispatchEvent(new Event('visibilitychange')))
     await flush()
     expect(count()).toBe(before + 1)
+  })
+})
+
+describe('pacing', () => {
+  const fireSignal = { id: 'manual', events: ['click'], handleEvent(e, { fire }) { fire({ prompt: 'Need help?' }) } }
+  const clickBody = () => act(async () => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  const label = () => document.querySelector('.uxa-trigger')
+
+  it('stays quiet after a prompt is dismissed unanswered, and reports held-back signals', async () => {
+    const onSignal = vi.fn()
+    render(<UXauraProvider projectKey="k" userId="u" route="/"><UXauraWatcher triggers={[fireSignal]} onSignal={onSignal} /></UXauraProvider>)
+    await flush()
+    await clickBody()
+    expect(label()).not.toBeNull()
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(label()).toBeNull()
+    await clickBody()
+    expect(label()).toBeNull()
+    expect(onSignal.mock.calls.map(([s]) => s.shown)).toEqual([true, false])
+  })
+
+  it('caps prompts per session', async () => {
+    render(
+      <UXauraProvider projectKey="k" userId="u" route="/">
+        <UXauraWatcher triggers={[fireSignal]} maxPromptsPerSession={2} quietAfterDismissMs={0} />
+      </UXauraProvider>
+    )
+    await flush()
+    let shown = 0
+    for (let i = 0; i < 4; i++) {
+      await clickBody()
+      if (label()) {
+        shown++
+        await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+      }
+    }
+    expect(shown).toBe(2)
   })
 })

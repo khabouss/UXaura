@@ -91,13 +91,17 @@ export interface Watcher {
   removeTrigger(id: string): void
   stop(): void
 }
+/** Clear the prompt count and quiet period, e.g. when someone signs out. */
+export function resetPacing(): void
+
 export function createWatcher(options?: { triggers?: Trigger[]; onTrigger?: (t: FiredTrigger) => void }): Watcher
 
 // ── Components ──────────────────────────────────────────────────────────
 
 export interface TriggerLabelProps {
   trigger: FiredTrigger
-  onDone(): void
+  /** Pass `{ engaged: true }` if the person replied; anything else counts as a dismissal. */
+  onDone(result?: { engaged: boolean }): void
   classNames?: Partial<
     Record<
       'root' | 'closeButton' | 'prompt' | 'thread' | 'message' | 'messageUser' | 'messageAssistant' | 'form' | 'input' | 'submitButton',
@@ -123,6 +127,12 @@ export function ChangesPill(props: ChangesPillProps): ReactElement
 
 export interface UXauraWatcherProps {
   triggers?: Trigger[]
+  /** Most prompts shown per browser-tab session. Default 3. */
+  maxPromptsPerSession?: number
+  /** After a prompt is closed unanswered, how long to stay silent. Default 60000. */
+  quietAfterDismissMs?: number
+  /** Every detected signal, including ones held back by pacing — for your own analytics. */
+  onSignal?: (signal: FiredTrigger & { shown: boolean }) => void
   classNames?: {
     trigger?: TriggerLabelProps['classNames']
     toast?: ToastProps['classNames']

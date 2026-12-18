@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUXaura } from './UXauraProvider.jsx'
 import { createWatcher } from './createWatcher.js'
 import { rageClickTrigger, deadClickTrigger } from './triggers.js'
+import { canPrompt, recordPrompt, quietFor } from './pacing.js'
 import { TriggerLabel as DefaultTriggerLabel } from './TriggerLabel.jsx'
 import { Toast as DefaultToast } from './Toast.jsx'
 import { ChangesPill as DefaultChangesPill } from './ChangesPill.jsx'
@@ -24,21 +25,58 @@ const DEFAULT_TRIGGERS = [rageClickTrigger(), deadClickTrigger()]
 // is fine: the watcher only restarts when the set of trigger ids changes, so
 // re-renders don't throw away a trigger's in-progress state (e.g. the first
 // two clicks of a rage click).
-export function UXauraWatcher({ triggers = DEFAULT_TRIGGERS, classNames = {}, components = {} }) {
+//
+// Pacing: at most `maxPromptsPerSession` prompts per browser tab session,
+// and after someone closes one without replying, nothing for
+// `quietAfterDismissMs`. `onSignal` hears about every signal a trigger
+// detects — shown or held back — for the host's own analytics.
+export function UXauraWatcher({
+  triggers = DEFAULT_TRIGGERS,
+  classNames = {},
+  components = {},
+  maxPromptsPerSession = 3,
+  quietAfterDismissMs = 60000,
+  onSignal,
+}) {
   const { activeRulesForRoute, toggleRule, lastEvent, clearLastEvent } = useUXaura()
   const [trigger, setTrigger] = useState(null)
   const triggerKey = triggers.map((t) => t.id).join('\n')
 
+  // Read through refs so changing these never restarts the watcher.
+  const showingRef = useRef(null)
+  const optionsRef = useRef()
+  optionsRef.current = { maxPromptsPerSession, quietAfterDismissMs, onSignal }
+
   useEffect(() => {
     const watcher = createWatcher({
       triggers,
-      onTrigger: (t) => setTrigger((prev) => prev ?? t),
+      onTrigger: (t) => {
+        const { maxPromptsPerSession, onSignal } = optionsRef.current
+        const shown = !showingRef.current && canPrompt({ maxPromptsPerSession })
+        if (onSignal) {
+          try {
+            onSignal({ ...t, shown })
+          } catch (err) {
+            console.error('[uxaura] onSignal threw', err)
+          }
+        }
+        if (!shown) return
+        recordPrompt()
+        showingRef.current = t
+        setTrigger(t)
+      },
     })
     return () => watcher.stop()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [triggerKey])
 
-  const closeTrigger = useCallback(() => setTrigger(null), [])
+  // A replacement TriggerLabel may call onDone() with no argument; that
+  // counts as a dismissal, the same as closing the default one unanswered.
+  const closeTrigger = useCallback((result) => {
+    if (!result || !result.engaged) quietFor(optionsRef.current.quietAfterDismissMs)
+    showingRef.current = null
+    setTrigger(null)
+  }, [])
   const turnOff = useCallback(
     (ruleId) => toggleRule(ruleId, false).catch((err) => console.error('[uxaura] failed to turn off rule', err)),
     [toggleRule]

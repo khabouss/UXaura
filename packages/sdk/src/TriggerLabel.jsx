@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUXaura } from './UXauraProvider.jsx'
 
 const defaultClassNames = {
@@ -31,10 +31,15 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
   const [thread, setThread] = useState([])
   const boxRef = useRef(null)
   const idleTimer = useRef(null)
+  const engaged = useRef(false)
+
+  // Tells the watcher whether the person actually replied — closing it
+  // unanswered (×, Escape, click away, or ignoring it) is a "not now".
+  const finish = useCallback(() => onDone({ engaged: engaged.current }), [onDone])
 
   function resetIdle() {
     if (idleTimer.current) window.clearTimeout(idleTimer.current)
-    idleTimer.current = window.setTimeout(onDone, 8000)
+    idleTimer.current = window.setTimeout(finish, 8000)
   }
 
   useEffect(() => {
@@ -45,10 +50,10 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
 
   useEffect(() => {
     function handleOutside(e) {
-      if (boxRef.current && !boxRef.current.contains(e.target)) onDone()
+      if (boxRef.current && !boxRef.current.contains(e.target)) finish()
     }
     function handleKey(e) {
-      if (e.key === 'Escape') onDone()
+      if (e.key === 'Escape') finish()
     }
     // Skip the click that opened this label in the first place.
     const t = window.setTimeout(() => document.addEventListener('mousedown', handleOutside), 50)
@@ -58,13 +63,14 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
       document.removeEventListener('mousedown', handleOutside)
       document.removeEventListener('keydown', handleKey)
     }
-  }, [onDone])
+  }, [finish])
 
   async function handleSubmit(e) {
     e.preventDefault()
     const text = value.trim()
     if (!text || sending) return
 
+    engaged.current = true
     setThread((prev) => [...prev, { role: 'user', text }])
     setValue('')
     setSending(true)
@@ -95,7 +101,7 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
 
   return (
     <div className={c.root} style={{ left, top }} ref={boxRef} data-uxa-ui="true" role="dialog" aria-label={trigger.prompt}>
-      <button type="button" className={c.closeButton} onClick={onDone} aria-label="Dismiss">
+      <button type="button" className={c.closeButton} onClick={finish} aria-label="Dismiss">
         ×
       </button>
 

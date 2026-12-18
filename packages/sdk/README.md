@@ -16,7 +16,7 @@ npm install uxaura
 
 Works with React 18 and 19, ships TypeScript types, and is marked
 `"use client"` so it can be imported straight from a Next.js App Router
-layout.
+layout. No runtime dependencies.
 
 ## Quick start
 
@@ -117,6 +117,24 @@ halfway through detecting something.
 `formAbandonTrigger` only counts a form the person actually typed into;
 pass `formAbandonTrigger({ requireInput: false })` to count a bare focus too.
 
+## Pacing
+
+The watcher is meant to be rare. By default it shows at most 3 prompts per
+browser-tab session, and once someone closes a prompt without replying it
+stays silent for a minute. Both are adjustable, and `onSignal` hears about
+every detected signal — including the ones held back — so you can send them
+to your own analytics:
+
+```jsx
+<UXauraWatcher
+  maxPromptsPerSession={5}
+  quietAfterDismissMs={120000}
+  onSignal={({ triggerId, anchorId, shown }) => analytics.track('ux_signal', { triggerId, anchorId, shown })}
+/>
+```
+
+Call `resetPacing()` (exported) to start fresh, e.g. when someone signs out.
+
 ## Writing your own trigger
 
 A trigger is a plain object — no special API, nothing to register beyond
@@ -156,7 +174,8 @@ For full control, replace a component outright:
 <UXauraWatcher components={{ TriggerLabel: MyTriggerLabel }} />
 ```
 
-A replacement receives `{ trigger, onDone }` and can call the exported
+A replacement receives `{ trigger, onDone }` — call `onDone({ engaged: true })`
+if the person replied, plain `onDone()` if they dismissed it — and can call the exported
 `useUXaura()` hook itself for `sendMessage` / `toggleRule` — nothing about
 the defaults is required to build your own.
 

@@ -11,6 +11,7 @@ export { ChangesPill } from './ChangesPill.jsx'
 // the user did, evaluated from raw DOM events. Ship the built-ins, drop
 // them, or write your own in the same shape.
 export { createWatcher } from './createWatcher.js'
+export { resetPacing } from './pacing.js'
 export {
   rageClickTrigger,
   deadClickTrigger,
