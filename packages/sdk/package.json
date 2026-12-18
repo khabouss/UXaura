@@ -33,7 +33,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "uxaura": "./bin/cli.js"
+    "uxaura": "bin/cli.js"
   },
   "files": [
     "dist",
