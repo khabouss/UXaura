@@ -1,9 +1,22 @@
-# UXaura prototype
+# UXaura
 
-A working slice of the architecture in `ARCHITECTURE-v2.html`: a silent
-watcher that only speaks up when it detects friction, a server that plans
-the rule, an owner dashboard for boundaries, and a demo React app whose
-layout actually changes.
+**Let your users fix the parts of your app that annoy them, by asking.**
+
+A silent watcher spots friction in your React app (a rage click, a dead
+click, an abandoned form) and asks the person, right where it happened, what's
+wrong. They answer in plain words, "hide this" or "make the text bigger", and
+the page changes for them alone. You decide, from a dashboard, what is never
+allowed to change.
+
+This repo is everything needed to run it yourself: the npm package
+([`uxaura`](https://www.npmjs.com/package/uxaura)), the server that turns
+requests into rules, the owner dashboard, and a demo shop to try it on.
+
+**Status: early and self-hosted.** It works end to end and the SDK is
+published, but there's no hosted service. You run the server (Node + Postgres
+via Supabase) yourself. Changes are presentation-only (hide, show, restyle,
+redirect), and the SDK is React-only. See the
+[package README](packages/sdk/README.md) for an honest list of trade-offs.
 
 ## What's here
 
@@ -11,8 +24,18 @@ layout actually changes.
   Every project gets its own Map, Boundaries, and Rules, isolated by a
   project API key for SDK requests and a Supabase-verified owner session for
   dashboard requests. Conversation memory stays in-memory (deliberately —
-  it's short-lived by design). Plans rules with OpenAI function calling if
-  `OPENAI_API_KEY` is set; otherwise falls back to a small keyword matcher.
+  it's short-lived by design). Three interchangeable planners turn a
+  message into a proposed rule, picked with `UXAURA_BRAIN`:
+
+  | Planner | Setup | Quality |
+  |---|---|---|
+  | `openai` | `OPENAI_API_KEY` | Handles free-form requests, and can call owner-registered backend tools |
+  | `local` | `npm install builtin-ai -w @uxaura/server`, Node 22.18+, ~1.1 GB model download | 18 of 20 on our test set, ~1.2 s per request on a CPU; no API key, nothing leaves your server |
+  | `keywords` | none (the default without a key) | Simple phrasing only, like "hide the banner" |
+
+  Whichever planner runs, it only *proposes*. The deterministic Rulebook
+  checks every proposal against the live Map and the owner's locks before
+  anything is saved. A lock also overrides rules made before it.
 - `packages/sdk/cli` — the scanner, shipped inside `uxaura` as the
   `uxaura scan` CLI. Reads a real app's own source (JSX or TSX) for elements
   that already have an `id`, `data-testid`, or `data-uxa-id` and uploads
@@ -105,9 +128,12 @@ product page to see a refusal (it's a locked anchor) — or lock something
 else yourself first, from the dashboard. Reload the page to see rules
 persist and re-apply on load.
 
-To use the real model instead of the keyword fallback, copy
-`packages/server/.env.example` to `packages/server/.env` and set
-`OPENAI_API_KEY`.
+To use a real planner instead of the keyword fallback, copy
+`packages/server/.env.example` to `packages/server/.env` and either set
+`OPENAI_API_KEY`, or set `UXAURA_BRAIN=local` and install
+[builtin-ai](https://www.npmjs.com/package/builtin-ai) to run a model on
+your own machine, with no API key. The demo talks to `http://localhost:4000`
+unless `VITE_API_BASE_URL` says otherwise.
 
 ## What this does and doesn't prove
 
@@ -117,4 +143,6 @@ lookup by name not position, and an owner can change what's allowed without
 a redeploy.
 
 Doesn't attempt yet: server-pushed sync across tabs, screen-size conditions,
-CORS restrictions on the server (wide open right now), or rate limiting.
+rate limiting on the chat endpoint, or a hosted service. The SDK-facing
+routes are deliberately open to any origin (the project key is the auth); the
+dashboard routes only accept `DASHBOARD_ORIGIN`.

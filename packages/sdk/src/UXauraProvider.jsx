@@ -13,7 +13,7 @@ export function useUXaura() {
 
 // This is what ships in the customer's app. It never runs a model — it
 // fetches rules, applies them with the Hands, and sends questions up to the
-// server. See ARCHITECTURE-v2.html Part two.
+// server.
 const DEFAULT_API_BASE_URL = 'http://localhost:4000'
 
 // Rules are per person. Without a real id every anonymous visitor would
