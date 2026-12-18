@@ -9,6 +9,7 @@ import { getConversation, pushConversation } from './store.js'
 import { commitProposal } from './rulebook.js'
 import { planWithMockBrain } from './mockBrain.js'
 import { planWithOpenAI } from './openaiBrain.js'
+import { planWithLocalBrain, warmUpLocalBrain } from './localBrain.js'
 import { listToolsForProject, findToolBySlug, createTool, setToolEnabled, invokeTool } from './tools.js'
 
 const app = express()
@@ -28,12 +29,31 @@ const openCors = cors()
 app.use(['/api/projects', '/api/admin'], dashboardCors)
 app.use(['/api/health', '/api/map', '/api/scan', '/api/rules', '/api/chat'], openCors)
 
-const usingOpenAI = Boolean(process.env.OPENAI_API_KEY)
+// Which planner turns a message into a proposal. UXAURA_BRAIN picks one
+// explicitly; otherwise OpenAI when a key is set, else the keyword matcher.
+// "local" runs a small model in-process via the optional builtin-ai package.
+const BRAINS = ['openai', 'local', 'keywords']
+const brain = process.env.UXAURA_BRAIN || (process.env.OPENAI_API_KEY ? 'openai' : 'keywords')
+if (!BRAINS.includes(brain)) {
+  throw new Error(`UXAURA_BRAIN must be one of ${BRAINS.join(', ')} (got "${brain}")`)
+}
+if (brain === 'openai' && !process.env.OPENAI_API_KEY) {
+  throw new Error('UXAURA_BRAIN=openai needs OPENAI_API_KEY')
+}
+const usingOpenAI = brain === 'openai'
 console.log(
-  usingOpenAI
-    ? '[uxaura] Using the OpenAI brain.'
-    : '[uxaura] No OPENAI_API_KEY set — using the mock keyword brain. See packages/server/.env.example.'
+  {
+    openai: '[uxaura] Using the OpenAI brain.',
+    local: '[uxaura] Using the local brain (builtin-ai) — no API key, runs on this machine\'s CPU.',
+    keywords: '[uxaura] Using the keyword brain. Set OPENAI_API_KEY or UXAURA_BRAIN=local for a real one — see packages/server/.env.example.',
+  }[brain]
 )
+if (brain === 'local') {
+  warmUpLocalBrain().catch((err) => {
+    console.error(`[uxaura] ${err.message}`)
+    process.exit(1)
+  })
+}
 
 // ---- SDK-facing auth: a project's own api_key, sent by the SDK ----
 async function resolveProject(req, res, next) {
@@ -57,7 +77,7 @@ async function requireOwner(req, res, next) {
 }
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, brain: usingOpenAI ? 'openai' : 'mock' })
+  res.json({ ok: true, brain })
 })
 
 // ---- Project management (dashboard) ----
@@ -214,9 +234,12 @@ app.post('/api/chat', resolveProject, async (req, res) => {
   const userContent = clickedAnchor ? `(pointed at: ${clickedAnchor}) ${message}` : message
 
   try {
-    const plan = usingOpenAI
-      ? await planWithOpenAI({ message: userContent, route, clickedAnchor, anchors, existingRules, history, tools })
-      : planWithMockBrain({ message, route, clickedAnchor, anchors })
+    const plan =
+      brain === 'openai'
+        ? await planWithOpenAI({ message: userContent, route, clickedAnchor, anchors, existingRules, history, tools })
+        : brain === 'local'
+          ? await planWithLocalBrain({ message, route, clickedAnchor, anchors, existingRules, history })
+          : planWithMockBrain({ message, route, clickedAnchor, anchors })
 
     let payload
 

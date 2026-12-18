@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch src/index.js",
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "test": "node --test test/"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",
@@ -15,5 +16,16 @@
     "nanoid": "^5.0.7",
     "openai": "^4.55.0",
     "pg": "^8.23.0"
+  },
+  "peerDependencies": {
+    "builtin-ai": "^1.1.4"
+  },
+  "peerDependenciesMeta": {
+    "builtin-ai": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
