@@ -40,7 +40,7 @@ export function UXauraProvider({ projectKey, apiBaseUrl = 'http://localhost:4000
     api
       .getRules(userId)
       .then((data) => {
-        if (!cancelled) setRules(data.rules)
+        if (!cancelled) setRules(Array.isArray(data?.rules) ? data.rules : [])
       })
       .catch((err) => console.error('[uxaura] failed to load rules', err))
       .finally(() => {
@@ -51,8 +51,17 @@ export function UXauraProvider({ projectKey, apiBaseUrl = 'http://localhost:4000
     }
   }, [api, userId])
 
+  // Apply now, then re-apply whenever elements are added or swapped out —
+  // content that renders late (after a fetch, a tab switch, a remount) gets
+  // the same rules instead of being reported as drift. Only childList is
+  // watched, so the style changes Hands itself makes never re-trigger this.
   useEffect(() => {
     applyRules(rules, route)
+    if (typeof MutationObserver === 'undefined') return
+    if (!rules.some((r) => r.state === 'active' && r.when?.route === route)) return
+    const observer = new MutationObserver(() => applyRules(rules, route))
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => observer.disconnect()
   }, [rules, route])
 
   const sendMessage = useCallback(
@@ -90,7 +99,7 @@ export function UXauraProvider({ projectKey, apiBaseUrl = 'http://localhost:4000
   )
 
   const activeRulesForRoute = useMemo(
-    () => rules.filter((r) => r.state === 'active' && r.when.route === route),
+    () => rules.filter((r) => r.state === 'active' && r.when?.route === route),
     [rules, route]
   )
 

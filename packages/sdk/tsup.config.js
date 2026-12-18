@@ -10,6 +10,10 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   minify: false,
+  // Every export is a hook, a component using hooks, or a browser-only
+  // helper — mark the bundle as client code so Next.js App Router server
+  // components can import it directly.
+  banner: { js: '"use client";' },
   esbuildOptions(options) {
     options.jsx = 'automatic'
   },

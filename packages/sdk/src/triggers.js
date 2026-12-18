@@ -21,6 +21,9 @@ export function rageClickTrigger({
     id,
     events: ['click'],
     handleEvent(e, { fire, now }) {
+      // detail is 0 for keyboard activation (Enter/Space on a button) —
+      // pressing a key repeatedly isn't a rage click.
+      if (e.detail === 0) return
       const t = now()
       recent = recent.filter((c) => t - c.t < windowMs)
       recent.push({ t, x: e.clientX, y: e.clientY })
@@ -44,17 +47,29 @@ export function deadClickTrigger({
   prompt = "That doesn't look clickable — were you expecting something?",
   checkDelayMs = 350,
   cooldownMs = 4000,
-  interactiveSelector = 'a,button,input,select,textarea,label,[role="button"],[contenteditable="true"]',
+  interactiveSelector = 'a,button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="switch"],[contenteditable="true"],[onclick],[tabindex]:not([tabindex="-1"])',
 } = {}) {
   let lastFireAt = 0
   let inFlight = false
+
+  // Plenty of clickable things are plain divs with an onClick — the usual
+  // tell is a pointer cursor, set on them or on an ancestor.
+  function looksClickable(el) {
+    for (let node = el; node && node !== document.body; node = node.parentElement) {
+      if (window.getComputedStyle(node).cursor === 'pointer') return true
+    }
+    return false
+  }
 
   return {
     id,
     events: ['click'],
     handleEvent(e, { fire, now, isOwnUI }) {
       const el = e.target
-      if (el.closest(interactiveSelector) || inFlight) return
+      if (inFlight || el.closest(interactiveSelector) || looksClickable(el)) return
+      // Clicking to select text isn't a dead click.
+      const selection = window.getSelection && window.getSelection()
+      if (selection && !selection.isCollapsed && selection.toString().trim()) return
 
       inFlight = true
       const initialPath = location.pathname
@@ -101,12 +116,12 @@ export function errorClickTrigger({
     id,
     events: ['click'],
     handleEvent(e, { fire, now, isOwnUI }) {
-      const before = document.querySelectorAll(errorSelector).length
+      const countErrors = () => [...document.querySelectorAll(errorSelector)].filter((el) => !isOwnUI(el)).length
+      const before = countErrors()
 
       window.setTimeout(() => {
         if (now() - lastFireAt <= cooldownMs) return
-        const errorEls = [...document.querySelectorAll(errorSelector)].filter((el) => !isOwnUI(el))
-        if (errorEls.length > before) {
+        if (countErrors() > before) {
           lastFireAt = now()
           fire({ prompt })
         }
@@ -266,8 +281,10 @@ export function uTurnTrigger({
 
   // Seeded now, at creation — not lazily on the first event. By the time a
   // navigation event fires, history/location has already changed, so
-  // capturing "where we started" has to happen before that.
-  let history = [{ t: Date.now(), path: currentPath() }]
+  // capturing "where we started" has to happen before that. (Skipped during
+  // server rendering, where there's no location — the client render that
+  // follows creates its own instance anyway.)
+  let history = typeof location === 'undefined' ? [] : [{ t: Date.now(), path: currentPath() }]
   let lastFireAt = 0
 
   return {
@@ -291,35 +308,46 @@ export function uTurnTrigger({
   }
 }
 
-// A field gets focused, then the form is left — blurred, and nothing else
-// in it gets focus, and it's never submitted. The quintessential newsletter-
-// signup / checkout-field abandonment signal.
+// A field gets filled in, then the form is left — blurred, nothing else in
+// it gets focus, and it's never submitted. The quintessential newsletter-
+// signup / checkout-field abandonment signal. By default the person has to
+// have actually typed something first: tabbing through a form, or focusing
+// a search box and clicking away, isn't abandoning anything. Pass
+// `requireInput: false` to count a bare focus too.
 export function formAbandonTrigger({
   id = 'form-abandon',
   prompt = 'Got stuck on this? I can help.',
   fieldSelector = 'input,textarea,select',
   abandonMs = 5000,
   cooldownMs = 8000,
+  requireInput = true,
 } = {}) {
   let lastFireAt = 0
   const timers = new WeakMap()
   const submittedForms = new WeakSet()
+  const dirtyForms = new WeakSet()
 
   return {
     id,
-    events: ['focusin', 'focusout', 'submit'],
+    events: ['focusin', 'focusout', 'input', 'submit'],
     handleEvent(e, { fire, now }) {
       const form = e.target.closest && e.target.closest('form')
       if (!form) return
 
       if (e.type === 'submit') {
         submittedForms.add(form)
+        dirtyForms.delete(form)
         const existing = timers.get(form)
         if (existing) window.clearTimeout(existing)
         return
       }
 
       if (!e.target.matches || !e.target.matches(fieldSelector)) return
+
+      if (e.type === 'input') {
+        dirtyForms.add(form)
+        return
+      }
 
       if (e.type === 'focusin') {
         submittedForms.delete(form)
@@ -328,10 +356,15 @@ export function formAbandonTrigger({
       }
 
       if (e.type === 'focusout') {
+        if (requireInput && !dirtyForms.has(form)) return
         const timer = window.setTimeout(() => {
+          // A form that's gone from the page was most likely submitted by
+          // script (fetch + unmount) without a native submit event.
+          if (!form.isConnected) return
           const stillOutside = !form.contains(document.activeElement)
           if (!submittedForms.has(form) && stillOutside && now() - lastFireAt > cooldownMs) {
             lastFireAt = now()
+            dirtyForms.delete(form)
             fire({ prompt })
           }
         }, abandonMs)

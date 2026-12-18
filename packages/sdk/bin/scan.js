@@ -23,21 +23,43 @@ function humanize(key) {
     .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
+// A plain string, written either way: id="x", id={"x"}, or id={`x`} with
+// nothing interpolated. Anything else is a runtime value.
+function staticString(node) {
+  if (!node) return null
+  if (node.type === 'StringLiteral') return node.value
+  if (node.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
+  if (node.type === 'JSXExpressionContainer') return staticString(node.expression)
+  return null
+}
+
 function getAttrValue(attributes, name) {
   const attr = attributes.find((a) => a.type === 'JSXAttribute' && a.name?.name === name)
   if (!attr || !attr.value) return null
-  if (attr.value.type === 'StringLiteral') return attr.value.value
-  return null // dynamic values ({expr}) aren't something a static scan can read
+  return staticString(attr.value) // dynamic values ({expr}) aren't something a static scan can read
+}
+
+function parserPluginsFor(filePath) {
+  if (/\.tsx$/.test(filePath)) return ['typescript', 'jsx']
+  if (/\.[cm]?ts$/.test(filePath)) return ['typescript']
+  return ['jsx']
 }
 
 export function scanFile(filePath, route) {
-  const code = readFileSync(filePath, 'utf8')
   const anchors = []
   const warnings = []
 
+  let code
+  try {
+    code = readFileSync(filePath, 'utf8')
+  } catch (err) {
+    warnings.push(`${filePath}: couldn't read — ${err.code === 'ENOENT' ? 'file not found' : err.message}`)
+    return { anchors, warnings }
+  }
+
   let ast
   try {
-    ast = parse(code, { sourceType: 'module', plugins: ['jsx'] })
+    ast = parse(code, { sourceType: 'module', plugins: parserPluginsFor(filePath) })
   } catch (err) {
     warnings.push(`${filePath}: couldn't parse — ${err.message}`)
     return { anchors, warnings }
@@ -52,7 +74,7 @@ export function scanFile(filePath, route) {
         getAttrValue(attributes, 'data-testid')
       if (!anchorKey) return
 
-      const name = getAttrValue(attributes, 'aria-label') || getAttrValue(attributes, 'data-uxa-name') || humanize(anchorKey)
+      const name = getAttrValue(attributes, 'data-uxa-name') || getAttrValue(attributes, 'aria-label') || humanize(anchorKey)
       const description = getAttrValue(attributes, 'data-uxa-description') || getAttrValue(attributes, 'title') || ''
 
       anchors.push({ route, anchorKey, name, description, file: filePath })

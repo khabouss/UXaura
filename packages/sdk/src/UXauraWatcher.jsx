@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useUXaura } from './UXauraProvider.jsx'
 import { createWatcher } from './createWatcher.js'
 import { rageClickTrigger, deadClickTrigger } from './triggers.js'
@@ -20,11 +20,14 @@ const DEFAULT_TRIGGERS = [rageClickTrigger(), deadClickTrigger()]
 //     components={{ TriggerLabel: Mine, Toast: Mine, Pill: Mine }}
 //   />
 //
-// `triggers` defaults to rage-click + dead-click if omitted. If you supply
-// your own array, memoize it (useState/useMemo) for the same reason.
+// `triggers` defaults to rage-click + dead-click if omitted. An inline array
+// is fine: the watcher only restarts when the set of trigger ids changes, so
+// re-renders don't throw away a trigger's in-progress state (e.g. the first
+// two clicks of a rage click).
 export function UXauraWatcher({ triggers = DEFAULT_TRIGGERS, classNames = {}, components = {} }) {
   const { activeRulesForRoute, toggleRule, lastEvent, clearLastEvent } = useUXaura()
   const [trigger, setTrigger] = useState(null)
+  const triggerKey = triggers.map((t) => t.id).join('\n')
 
   useEffect(() => {
     const watcher = createWatcher({
@@ -32,7 +35,14 @@ export function UXauraWatcher({ triggers = DEFAULT_TRIGGERS, classNames = {}, co
       onTrigger: (t) => setTrigger((prev) => prev ?? t),
     })
     return () => watcher.stop()
-  }, [triggers])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triggerKey])
+
+  const closeTrigger = useCallback(() => setTrigger(null), [])
+  const turnOff = useCallback(
+    (ruleId) => toggleRule(ruleId, false).catch((err) => console.error('[uxaura] failed to turn off rule', err)),
+    [toggleRule]
+  )
 
   const TriggerComponent = components.TriggerLabel || DefaultTriggerLabel
   const ToastComponent = components.Toast || DefaultToast
@@ -41,7 +51,7 @@ export function UXauraWatcher({ triggers = DEFAULT_TRIGGERS, classNames = {}, co
   return (
     <>
       {trigger && (
-        <TriggerComponent trigger={trigger} onDone={() => setTrigger(null)} classNames={classNames.trigger} />
+        <TriggerComponent trigger={trigger} onDone={closeTrigger} classNames={classNames.trigger} />
       )}
 
       <div className="uxa-corner" data-uxa-ui="true">
@@ -49,7 +59,7 @@ export function UXauraWatcher({ triggers = DEFAULT_TRIGGERS, classNames = {}, co
           <ToastComponent
             rule={lastEvent.rule}
             onUndo={() => {
-              toggleRule(lastEvent.rule.id, false)
+              turnOff(lastEvent.rule.id)
               clearLastEvent()
             }}
             onDismiss={clearLastEvent}
@@ -60,7 +70,7 @@ export function UXauraWatcher({ triggers = DEFAULT_TRIGGERS, classNames = {}, co
         {activeRulesForRoute.length > 0 && (
           <PillComponent
             rules={activeRulesForRoute}
-            onRemove={(id) => toggleRule(id, false)}
+            onRemove={turnOff}
             classNames={classNames.pill}
           />
         )}

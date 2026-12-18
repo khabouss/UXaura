@@ -47,11 +47,16 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
     function handleOutside(e) {
       if (boxRef.current && !boxRef.current.contains(e.target)) onDone()
     }
+    function handleKey(e) {
+      if (e.key === 'Escape') onDone()
+    }
     // Skip the click that opened this label in the first place.
     const t = window.setTimeout(() => document.addEventListener('mousedown', handleOutside), 50)
+    document.addEventListener('keydown', handleKey)
     return () => {
       window.clearTimeout(t)
       document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKey)
     }
   }, [onDone])
 
@@ -88,7 +93,7 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
   const top = hasPosition ? Math.min(trigger.y + 18, window.innerHeight - 180) : 24
 
   return (
-    <div className={c.root} style={{ left, top }} ref={boxRef} data-uxa-ui="true">
+    <div className={c.root} style={{ left, top }} ref={boxRef} data-uxa-ui="true" role="dialog" aria-label={trigger.prompt}>
       <button type="button" className={c.closeButton} onClick={onDone} aria-label="Dismiss">
         ×
       </button>
@@ -96,7 +101,7 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
       {thread.length === 0 && <div className={c.prompt}>{trigger.prompt}</div>}
 
       {thread.length > 0 && (
-        <div className={c.thread}>
+        <div className={c.thread} aria-live="polite">
           {thread.map((m, i) => (
             <div
               key={i}
@@ -118,6 +123,7 @@ export function TriggerLabel({ trigger, onDone, classNames = {} }) {
             resetIdle()
           }}
           placeholder={thread.length === 0 ? "Tell me what's wrong…" : 'Anything else?'}
+          aria-label="Your message"
           disabled={sending}
         />
         <button type="submit" className={c.submitButton} disabled={sending || !value.trim()} aria-label="Send">

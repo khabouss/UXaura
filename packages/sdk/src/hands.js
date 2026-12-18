@@ -8,35 +8,71 @@
 // data-testid (also usually already there). No attribute is UXaura-
 // specific unless you want one to be.
 
+function escapeAttr(value) {
+  return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&')
+}
+
 export function findAnchorElement(key) {
+  const k = escapeAttr(key)
   return (
-    document.querySelector(`[data-uxa-id="${key}"]`) ||
+    document.querySelector(`[data-uxa-id="${k}"]`) ||
     document.getElementById(key) ||
-    document.querySelector(`[data-testid="${key}"]`)
+    document.querySelector(`[data-testid="${k}"]`)
   )
 }
 
-const originalCssText = new WeakMap()
-let lastTouched = new Set()
+// element -> Map(styleProp -> { original, applied }). Only the properties a
+// rule actually set are remembered, and each is only put back if it still
+// holds the value we wrote — so anything the app itself changed in the
+// meantime (a React re-render with a new style prop) is left alone.
+const touched = new Map()
+const warnedMissing = new Set()
+let redirectingTo = null
 
+function isValidRule(rule) {
+  return Boolean(rule && rule.state === 'active' && rule.when && typeof rule.when.route === 'string')
+}
+
+// Only same-origin http(s) destinations. Rules are planned server-side from
+// free text, so never let one turn into a javascript: URL or an off-site hop.
+function safeRedirectTarget(redirectTo) {
+  if (typeof redirectTo !== 'string' || !redirectTo) return null
+  try {
+    const url = new URL(redirectTo, window.location.href)
+    if (url.origin !== window.location.origin) return null
+    return url
+  } catch {
+    return null
+  }
+}
+
+function stylesFor(rule) {
+  if (rule.action === 'hide') return { display: 'none' }
+  if (rule.action === 'show') return { display: '' }
+  if (rule.action === 'restyle') return (rule.params && rule.params.style) || {}
+  return {}
+}
+
+// Idempotent: safe to call as often as the DOM changes. Works out what every
+// targeted element should look like, undoes whatever no longer applies, and
+// (re)applies the rest.
 export function applyRules(rules, route) {
   const missing = []
+  const desired = new Map() // element -> { prop: value }
 
-  // Reset everything the previous run touched, then reapply from scratch.
-  // Simple and correct for a prototype; a production Hands would diff
-  // instead of resetting every time.
-  lastTouched.forEach((anchorId) => {
-    const el = findAnchorElement(anchorId)
-    if (el) resetElement(el)
-  })
-  lastTouched = new Set()
-
-  const active = rules.filter((r) => r.state === 'active' && r.when.route === route)
+  const active = (Array.isArray(rules) ? rules : []).filter((r) => isValidRule(r) && r.when.route === route)
 
   for (const rule of active) {
     if (rule.action === 'redirect') {
-      if (window.location.pathname !== rule.params.redirectTo) {
-        window.location.href = rule.params.redirectTo
+      const url = safeRedirectTarget(rule.params && rule.params.redirectTo)
+      if (!url) {
+        console.warn('[uxaura] Ignoring a redirect rule with an unsafe or invalid destination:', rule.id)
+        continue
+      }
+      const here = window.location.pathname + window.location.search
+      if (url.pathname + url.search !== here && redirectingTo !== url.href) {
+        redirectingTo = url.href
+        window.location.assign(url.href)
       }
       continue
     }
@@ -46,37 +82,46 @@ export function applyRules(rules, route) {
       missing.push(rule)
       continue
     }
-
-    captureOriginal(el)
-    lastTouched.add(rule.target)
-
-    if (rule.action === 'hide') {
-      el.style.display = 'none'
-    } else if (rule.action === 'show') {
-      el.style.display = ''
-    } else if (rule.action === 'restyle') {
-      Object.assign(el.style, rule.params.style || {})
-    }
+    desired.set(el, { ...desired.get(el), ...stylesFor(rule) })
   }
 
-  if (missing.length > 0) {
+  touched.forEach((props, el) => {
+    const want = desired.get(el) || {}
+    props.forEach((rec, prop) => {
+      if (prop in want) return
+      if (el.style[prop] === rec.applied) el.style[prop] = rec.original
+      props.delete(prop)
+    })
+    if (props.size === 0 || !el.isConnected) touched.delete(el)
+  })
+
+  desired.forEach((styles, el) => {
+    let props = touched.get(el)
+    if (!props) touched.set(el, (props = new Map()))
+    for (const [prop, value] of Object.entries(styles)) {
+      const rec = props.get(prop)
+      if (!rec) {
+        const original = el.style[prop]
+        el.style[prop] = value
+        props.set(prop, { original, value, applied: el.style[prop] })
+      } else if (rec.value !== value || el.style[prop] !== rec.applied) {
+        el.style[prop] = value
+        rec.value = value
+        rec.applied = el.style[prop]
+      }
+    }
+  })
+
+  // Warn once per drifted rule, not on every DOM change that re-runs this.
+  const newlyMissing = missing.filter((r) => !warnedMissing.has(r.id))
+  newlyMissing.forEach((r) => warnedMissing.add(r.id))
+  active.forEach((r) => !missing.includes(r) && warnedMissing.delete(r.id))
+  if (newlyMissing.length > 0) {
     console.warn(
       '[uxaura] These rules point at parts of the page that no longer exist — drift:',
-      missing.map((r) => `${r.action} ${r.target}`)
+      newlyMissing.map((r) => `${r.action} ${r.target}`)
     )
   }
 
   return { missing }
-}
-
-function captureOriginal(el) {
-  if (!originalCssText.has(el)) {
-    originalCssText.set(el, el.style.cssText)
-  }
-}
-
-function resetElement(el) {
-  if (originalCssText.has(el)) {
-    el.style.cssText = originalCssText.get(el)
-  }
 }

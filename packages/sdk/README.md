@@ -14,6 +14,10 @@ only network call happens if the user actually replies.
 npm install uxaura
 ```
 
+Works with React 18 and 19, ships TypeScript types, and is marked
+`"use client"` so it can be imported straight from a Next.js App Router
+layout.
+
 ## Quick start
 
 ```jsx
@@ -55,8 +59,9 @@ and the owner dashboard.
 JSX for elements that already have an `id`, `data-testid`, or `data-uxa-id`,
 and uploads them as your project's Map. Nothing to add to your components.
 
-Add a `uxaura.config.js` next to your `package.json`, mapping each file you
-want scanned to the route it's rendered on:
+Add a `uxaura.config.js` (or `.mjs`/`.cjs`) next to your `package.json`,
+mapping each file you want scanned to the route it's rendered on — `.jsx`,
+`.tsx`, `.js` and `.ts` files all work:
 
 ```js
 export default {
@@ -100,7 +105,12 @@ import {
 ```
 
 Omit `triggers` and you get `rageClickTrigger()` + `deadClickTrigger()` by
-default.
+default. Passing the array inline is fine — the watcher only restarts when
+the set of trigger `id`s changes, so re-renders don't reset a trigger
+halfway through detecting something.
+
+`formAbandonTrigger` only counts a form the person actually typed into;
+pass `formAbandonTrigger({ requireInput: false })` to count a bare focus too.
 
 ## Writing your own trigger
 

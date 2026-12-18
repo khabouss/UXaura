@@ -43,18 +43,23 @@ export function createWatcher({ triggers = [], onTrigger } = {}) {
     const point = el ? pointFor(e, el) : { x: null, y: null }
     for (const trigger of registered.values()) {
       if (!trigger.events.includes(eventName)) continue
-      trigger.handleEvent(e, {
-        now: () => Date.now(),
-        isOwnUI,
-        fire: (detail) =>
-          onTrigger({
-            triggerId: trigger.id,
-            anchorId: el ? nearestAnchor(el) : null,
-            x: point.x,
-            y: point.y,
-            ...detail,
-          }),
-      })
+      try {
+        trigger.handleEvent(e, {
+          now: () => Date.now(),
+          isOwnUI,
+          fire: (detail) =>
+            onTrigger({
+              triggerId: trigger.id,
+              anchorId: el ? nearestAnchor(el) : null,
+              x: point.x,
+              y: point.y,
+              ...detail,
+            }),
+        })
+      } catch (err) {
+        // One broken trigger must never take the others (or the host app) down.
+        console.error(`[uxaura] trigger "${trigger.id}" threw`, err)
+      }
     }
   }
 
@@ -68,11 +73,16 @@ export function createWatcher({ triggers = [], onTrigger } = {}) {
     runTriggers(eventName, e, el)
   }
 
+  // Capture phase, so an app handler calling stopPropagation() can't hide
+  // a click from us. Passive, since a watcher never needs preventDefault()
+  // and a non-passive wheel/mousemove listener can make scrolling janky.
+  const LISTENER_OPTIONS = { capture: true, passive: true }
+
   function ensureListener(eventName) {
     if (listeners.has(eventName)) return
     const target = WINDOW_EVENTS.has(eventName) ? window : document
     const handler = (e) => dispatch(eventName, e)
-    target.addEventListener(eventName, handler)
+    target.addEventListener(eventName, handler, LISTENER_OPTIONS)
     listeners.set(eventName, { target, handler })
   }
 
@@ -88,7 +98,7 @@ export function createWatcher({ triggers = [], onTrigger } = {}) {
   triggers.forEach(addTrigger)
 
   function stop() {
-    listeners.forEach(({ target, handler }, eventName) => target.removeEventListener(eventName, handler))
+    listeners.forEach(({ target, handler }, eventName) => target.removeEventListener(eventName, handler, LISTENER_OPTIONS))
     listeners.clear()
     registered.clear()
   }
