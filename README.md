@@ -13,11 +13,13 @@ layout actually changes.
   dashboard requests. Conversation memory stays in-memory (deliberately —
   it's short-lived by design). Plans rules with OpenAI function calling if
   `OPENAI_API_KEY` is set; otherwise falls back to a small keyword matcher.
-- `packages/scanner` — reads a real app's own source for elements already
-  tagged `data-uxa-id`/`data-uxa-route` and uploads them as the project's
-  Map. Never deletes an anchor and never touches an owner's lock on re-scan.
-  Run via `npx uxaura-scan` from the app's root once `uxaura.config.js`
-  exists (see `apps/demo/uxaura.config.js` for a real example).
+- `packages/sdk/bin` — the scanner, shipped inside `uxaura` as the
+  `uxaura scan` CLI. Reads a real app's own source (JSX or TSX) for elements
+  that already have an `id`, `data-testid`, or `data-uxa-id` and uploads
+  them as the project's Map. Never deletes an anchor and never touches an
+  owner's lock on re-scan. Run via `npx uxaura scan` from the app's root
+  once `uxaura.config.js` exists (see `apps/demo/uxaura.config.js` for a
+  real example).
 - `packages/sdk` — the npm-shaped library. `UXauraProvider` is the Hands: it
   fetches rules and applies them to the page. `UXauraWatcher` is invisible by
   default and only shows something when a trigger fires, a change was just
